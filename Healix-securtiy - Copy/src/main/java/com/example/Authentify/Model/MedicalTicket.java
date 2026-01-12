@@ -30,11 +30,11 @@ public class MedicalTicket {
     @Column(name = "appointment_time")
     private Time appointment;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "patient_id", referencedColumnName = "id")
     private User patient;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "doctor_id", referencedColumnName = "id")
     private User doctor;
 
@@ -46,12 +46,14 @@ public class MedicalTicket {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status")
+    @Builder.Default
     private TicketStatus status = TicketStatus.PENDING;
 
     @Column(name = "appointment_date")
     private LocalDateTime appointmentDate;
 
     @Column(name = "done")
+    @Builder.Default
     private Boolean done = false;
 
     @PrePersist

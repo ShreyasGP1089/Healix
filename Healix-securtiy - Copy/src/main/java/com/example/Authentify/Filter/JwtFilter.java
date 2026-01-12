@@ -63,17 +63,22 @@ public class JwtFilter extends OncePerRequestFilter {
 
         //1. check the authorization header
         final String authorizationHeader=request.getHeader("Authorization");
+        System.out.println("JWT Filter - Authorization header: " + authorizationHeader);
         if(authorizationHeader !=null && authorizationHeader.startsWith("Bearer ")){
             jwt=authorizationHeader.substring(7);
+            System.out.println("JWT Filter - JWT extracted from header: " + jwt.substring(0, Math.min(20, jwt.length())) + "...");
         }
 
         //2. If not found in header, check cookies
         if (jwt==null){
             Cookie[] cookies= request.getCookies();
+            System.out.println("JWT Filter - Cookies: " + (cookies != null ? cookies.length : "null"));
             if(cookies!=null){
                 for(Cookie cookie: cookies){
+                    System.out.println("JWT Filter - Cookie: " + cookie.getName() + " = " + cookie.getValue().substring(0, Math.min(20, cookie.getValue().length())) + "...");
                     if("jwt".equals(cookie.getName())){
                         jwt=cookie.getValue();
+                        System.out.println("JWT Filter - JWT found in cookie: " + jwt.substring(0, Math.min(20, jwt.length())) + "...");
                         break;
                     }
                 }

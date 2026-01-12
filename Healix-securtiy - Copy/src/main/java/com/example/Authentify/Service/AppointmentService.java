@@ -2,7 +2,6 @@ package com.example.Authentify.Service;
 
 import com.example.Authentify.Model.AppointmentRequest;
 import com.example.Authentify.Model.AppointmentResponse;
-import com.example.Authentify.Model.MedicalTicket;
 import com.example.Authentify.Model.User;
 
 import java.util.List;
@@ -26,4 +25,6 @@ public interface AppointmentService {
     boolean cancelAppointment(Long appointmentId, String userEmail);
     
     boolean confirmAppointment(Long appointmentId, String userEmail);
+
+    User getUserByEmail(String email);
 }

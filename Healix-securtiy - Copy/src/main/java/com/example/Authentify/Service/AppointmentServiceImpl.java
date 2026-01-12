@@ -1,6 +1,7 @@
 package com.example.Authentify.Service;
 
 import com.example.Authentify.Model.*;
+import com.example.Authentify.Repo.AppointmentProjection;
 import com.example.Authentify.Repo.MedicalTicketRepository;
 import com.example.Authentify.Repo.Repo;
 
@@ -13,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.sql.Time;
-import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -64,13 +64,24 @@ public class AppointmentServiceImpl implements AppointmentService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<AppointmentResponse> getPatientAppointments(String patientEmail) {
         User patient = userRepository.findByEmail(patientEmail)
                 .orElseThrow(() -> new UsernameNotFoundException("Patient not found"));
 
-        List<MedicalTicket> tickets = medicalTicketRepository.findByPatient(patient);
-        return tickets.stream()
-                .map(this::convertToAppointmentResponse)
+        return medicalTicketRepository.findByPatientId(patient.getId()).stream()
+                .map(p -> AppointmentResponse.builder()
+                        .id(p.getId())
+                        .diseaseCategory(p.getDiseaseCategory())
+                        .appointmentDate(p.getAppointmentDate())
+                        .patientName(p.getPatientName())
+                        .patientEmail(p.getPatientEmail())
+                        .doctorName(p.getDoctorName())
+                        .preDiagnosis(p.getPreDiagnosis())
+                        .finalReport(p.getFinalReport())
+                        .status(p.getStatus() != null ? p.getStatus().name() : "UNKNOWN")
+                        .createdAt(p.getCreatedAt())
+                        .build())
                 .collect(Collectors.toList());
     }
 
@@ -84,29 +95,113 @@ public class AppointmentServiceImpl implements AppointmentService {
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status: " + status);
         }
-        List<MedicalTicket> tickets = medicalTicketRepository.findByPatientAndStatus(patient, ticketStatus);
-        return tickets.stream().map(this::convertToAppointmentResponse).collect(Collectors.toList());
+        return medicalTicketRepository.findByPatientIdAndStatus(patient.getId(), ticketStatus).stream()
+                .map(p -> AppointmentResponse.builder()
+                        .id(p.getId())
+                        .diseaseCategory(p.getDiseaseCategory())
+                        .appointmentDate(p.getAppointmentDate())
+                        .patientName(p.getPatientName())
+                        .patientEmail(p.getPatientEmail())
+                        .doctorName(p.getDoctorName())
+                        .preDiagnosis(p.getPreDiagnosis())
+                        .finalReport(p.getFinalReport())
+                        .status(p.getStatus() != null ? p.getStatus().name() : "UNKNOWN")
+                        .createdAt(p.getCreatedAt())
+                        .build())
+                .collect(Collectors.toList());
     }
 
     @Override
     public List<AppointmentResponse> getPatientAppointmentsByDone(String patientEmail, Boolean done) {
         User patient = userRepository.findByEmail(patientEmail)
                 .orElseThrow(() -> new UsernameNotFoundException("Patient not found"));
-        List<MedicalTicket> tickets = medicalTicketRepository.findByPatientAndDone(patient, done);
-        return tickets.stream().map(this::convertToAppointmentResponse).collect(Collectors.toList());
+        return medicalTicketRepository.findByPatientIdAndDone(patient.getId(), done).stream()
+                .map(p -> AppointmentResponse.builder()
+                        .id(p.getId())
+                        .diseaseCategory(p.getDiseaseCategory())
+                        .appointmentDate(p.getAppointmentDate())
+                        .patientName(p.getPatientName())
+                        .patientEmail(p.getPatientEmail())
+                        .doctorName(p.getDoctorName())
+                        .preDiagnosis(p.getPreDiagnosis())
+                        .finalReport(p.getFinalReport())
+                        .status(p.getStatus() != null ? p.getStatus().name() : "UNKNOWN")
+                        .createdAt(p.getCreatedAt())
+                        .build())
+                .collect(Collectors.toList());
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<AppointmentResponse> getDoctorAppointments(String doctorEmail) {
+        System.out.println("=== UPDATED getDoctorAppointments with native query - input identifier: " + doctorEmail);
         User doctor = userRepository.findByEmail(doctorEmail)
-                .orElseThrow(() -> new UsernameNotFoundException("Doctor not found"));
+                .orElseGet(() -> userRepository.findByName(doctorEmail)
+                        .orElseThrow(() -> new UsernameNotFoundException("Doctor not found: " + doctorEmail)));
 
-        // Change this line to use the eager loading method
-        List<MedicalTicket> tickets = medicalTicketRepository.findByDoctorWithPatientAndDoctor(doctor);
+        System.out.println("getDoctorAppointments - resolved doctor id: " + doctor.getId() + ", email: " + doctor.getEmail() + ", name: " + doctor.getName() + ", role: " + doctor.getRole());
 
-        return tickets.stream()
-                .map(this::convertToAppointmentResponse)
+        // Try native query first to avoid lazy loading issues
+        List<Object[]> nativeResults = medicalTicketRepository.findByDoctorIdNative(doctor.getId());
+        System.out.println("getDoctorAppointments - found " + nativeResults.size() + " native results");
+        
+        return nativeResults.stream()
+                .map(row -> {
+                    System.out.println("Mapping native result - ID: " + row[0] + 
+                                     ", DiseaseCategory: " + row[1] +
+                                     ", AppointmentDate: " + row[2] +
+                                     ", PreDiagnosis: " + row[3] +
+                                     ", FinalReport: " + row[4] +
+                                     ", Status: " + row[5] +
+                                     ", CreatedAt: " + row[6] +
+                                     ", PatientName: " + row[7] + 
+                                     ", PatientEmail: " + row[8] + 
+                                     ", DoctorName: " + row[9]);
+                    
+                    // Handle potential timestamp conversion
+                    java.time.LocalDateTime appointmentDate = null;
+                    java.time.LocalDateTime createdAt = null;
+                    
+                    try {
+                        if (row[2] != null) {
+                            if (row[2] instanceof java.sql.Timestamp) {
+                                appointmentDate = ((java.sql.Timestamp) row[2]).toLocalDateTime();
+                            } else if (row[2] instanceof java.time.LocalDateTime) {
+                                appointmentDate = (java.time.LocalDateTime) row[2];
+                            }
+                        }
+                        
+                        if (row[6] != null) {
+                            if (row[6] instanceof java.sql.Timestamp) {
+                                createdAt = ((java.sql.Timestamp) row[6]).toLocalDateTime();
+                            } else if (row[6] instanceof java.time.LocalDateTime) {
+                                createdAt = (java.time.LocalDateTime) row[6];
+                            }
+                        }
+                    } catch (Exception e) {
+                        System.err.println("Error converting timestamps: " + e.getMessage());
+                    }
+                    
+                    return AppointmentResponse.builder()
+                            .id(((Number) row[0]).longValue())
+                            .diseaseCategory((String) row[1])
+                            .appointmentDate(appointmentDate)
+                            .preDiagnosis((String) row[3])
+                            .finalReport((String) row[4])
+                            .status((String) row[5])
+                            .createdAt(createdAt)
+                            .patientName((String) row[7])
+                            .patientEmail((String) row[8])
+                            .doctorName((String) row[9])
+                            .build();
+                })
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    public User getUserByEmail(String email) {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
     }
 
     @Override
@@ -158,24 +253,45 @@ public class AppointmentServiceImpl implements AppointmentService {
     }
 
     @Override
+    @Transactional
     public AppointmentResponse updateFinalReport(Long appointmentId, String finalReport, String doctorEmail) {
+        System.out.println("=== updateFinalReport - START ===");
+        System.out.println("Appointment ID: " + appointmentId);
+        System.out.println("Doctor Email: " + doctorEmail);
+        System.out.println("Final Report: " + finalReport);
+        
         // Use eager loading here too
         MedicalTicket ticket = medicalTicketRepository.findByIdWithPatientAndDoctor(appointmentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found"));
 
+        System.out.println("Found ticket with ID: " + ticket.getId());
+        System.out.println("Ticket patient loaded: " + (ticket.getPatient() != null));
+        System.out.println("Ticket doctor loaded: " + (ticket.getDoctor() != null));
+
         User doctor = userRepository.findByEmail(doctorEmail)
                 .orElseThrow(() -> new UsernameNotFoundException("Doctor not found"));
 
+        System.out.println("Found doctor: " + doctor.getName());
+
         // Check if user is the assigned doctor
         if (!doctor.equals(ticket.getDoctor())) {
+            System.out.println("ERROR: Doctor mismatch - expected: " + ticket.getDoctor().getName() + ", got: " + doctor.getName());
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to update this appointment");
         }
+
+        System.out.println("Authorization check passed");
 
         ticket.setFinalReport(finalReport);
         ticket.setStatus(TicketStatus.COMPLETED);
         ticket.setDone(true);
+        System.out.println("Ticket updated, saving...");
+        
         MedicalTicket updatedTicket = medicalTicketRepository.save(ticket);
-        return convertToAppointmentResponse(updatedTicket);
+        System.out.println("Ticket saved, converting to response...");
+        
+        AppointmentResponse response = convertToAppointmentResponse(updatedTicket);
+        System.out.println("=== updateFinalReport - SUCCESS ===");
+        return response;
     }
 
     @Override

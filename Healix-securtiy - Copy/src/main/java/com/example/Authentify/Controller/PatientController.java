@@ -1,6 +1,6 @@
 package com.example.Authentify.Controller;
 
-import com.example.Authentify.Model.PatientInfoRequest;
+import com.example.Authentify.Model.PatientInfo;
 import com.example.Authentify.Model.PatientInfoResponse;
 import com.example.Authentify.Model.ProfileRequest;
 import com.example.Authentify.Model.ProfileResponse;
@@ -80,10 +80,10 @@ public class PatientController {
     }
 
     @PostMapping("/info")
-    public ResponseEntity<?> savePatientInfo(@Valid @RequestBody PatientInfoRequest request,
+    public ResponseEntity<?> savePatientInfo(@Valid @RequestBody PatientInfo request,
                                            @CurrentSecurityContext(expression = "authentication?.name") String patientEmail) {
         try {
-            PatientInfoResponse response = patientInfoService.savePatientInfo(request, patientEmail);
+            PatientInfoResponse response = patientInfoService.createOrUpdatePatientInfo(patientEmail, request);
             return ResponseEntity.status(HttpStatus.CREATED).body(response);
         } catch (Exception e) {
             HashMap<String, Object> error = new HashMap<>();
@@ -96,8 +96,15 @@ public class PatientController {
     @GetMapping("/info")
     public ResponseEntity<?> getPatientInfo(@CurrentSecurityContext(expression = "authentication?.name") String patientEmail) {
         try {
-            PatientInfoResponse response = patientInfoService.getPatientInfo(patientEmail);
-            return ResponseEntity.ok(response);
+            java.util.Optional<PatientInfoResponse> response = patientInfoService.getPatientInfoByEmail(patientEmail);
+            if (response.isPresent()) {
+                return ResponseEntity.ok(response.get());
+            } else {
+                HashMap<String, Object> error = new HashMap<>();
+                error.put("error", true);
+                error.put("message", "Patient information not found");
+                return ResponseEntity.status(HttpStatus.NOT_FOUND).body(error);
+            }
         } catch (Exception e) {
             HashMap<String, Object> error = new HashMap<>();
             error.put("error", true);
@@ -107,10 +114,10 @@ public class PatientController {
     }
 
     @PutMapping("/info")
-    public ResponseEntity<?> updatePatientInfo(@Valid @RequestBody PatientInfoRequest request,
+    public ResponseEntity<?> updatePatientInfo(@Valid @RequestBody PatientInfo request,
                                              @CurrentSecurityContext(expression = "authentication?.name") String patientEmail) {
         try {
-            PatientInfoResponse response = patientInfoService.updatePatientInfo(request, patientEmail);
+            PatientInfoResponse response = patientInfoService.createOrUpdatePatientInfo(patientEmail, request);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             HashMap<String, Object> error = new HashMap<>();
