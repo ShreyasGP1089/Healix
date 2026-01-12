@@ -16,6 +16,7 @@ Healix is a full-stack healthcare platform that combines AI-powered medical assi
 
 
 🛠️ Technology Stack
+
 Frontend
 ⚛️ React 18 + Vite
 🧭 React Router
@@ -34,4 +35,3 @@ Backend – Authentication & Patient Management (Java)
 🔐 Spring Security + JWT
 🗄️ PostgreSQL (JPA + Hibernate)
 
-📦 Maven
